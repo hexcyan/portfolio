@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useEffect, useState, useCallback } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { PalettePaint } from "@/lib/palette-paints";
-import { PaletteLayout, panSizes } from "@/lib/palettes";
+import { CardLabel, PaletteLayout, panSizes } from "@/lib/palettes";
 import styles from "./PaletteBuilder.module.css";
 
 interface SwatchCardModalProps {
@@ -11,6 +11,9 @@ interface SwatchCardModalProps {
     allPaints: PalettePaint[];
     cols: number;
     rows: number;
+    cardLabels?: (CardLabel | null)[];
+    onSetCardLabel: (index: number, label: CardLabel | null) => void;
+    onResetCardLabels: () => void;
     onClose: () => void;
 }
 
@@ -33,10 +36,15 @@ export default function SwatchCardModal({
     allPaints,
     cols,
     rows,
+    cardLabels,
+    onSetCardLabel,
+    onResetCardLabels,
     onClose,
 }: SwatchCardModalProps) {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const wrapRef = useRef<HTMLDivElement>(null);
+    const nameInputRef = useRef<HTMLInputElement>(null);
+    const [selectedCell, setSelectedCell] = useState<number | null>(null);
     const [showLabels, setShowLabels] = useState(true);
     const [lockAspect, setLockAspect] = useState(true);
     const [printRotate, setPrintRotate] = useState(false);
@@ -48,8 +56,8 @@ export default function SwatchCardModal({
     const [codeColor, setCodeColor] = useState("#666666");
     const [textSize, setTextSize] = useState(100);  // percentage, 100 = default
     const [textPosition, setTextPosition] = useState<"top" | "center" | "bottom" | "outside-top" | "outside-bottom">("center");
-    const paintMap = useRef(new Map(allPaints.map((p) => [p.id, p]))).current;
-    const blockedSet = useRef(new Set(layout.blockedSlots ?? [])).current;
+    const paintMap = useMemo(() => new Map(allPaints.map((p) => [p.id, p])), [allPaints]);
+    const blockedSet = useMemo(() => new Set(layout.blockedSlots ?? []), [layout.blockedSlots]);
 
     const pan = panSizes[layout.panSize];
 
@@ -95,6 +103,11 @@ export default function SwatchCardModal({
     const panW = Math.max(1, Math.floor(availW / cols));
     const panH = Math.max(1, rawRowH - labelH);
 
+    // Grid placement, shared by the canvas and the clickable cells over it
+    const rowStride = panH + labelH + GAP_PX;
+    const offsetX = Math.round((canvasW - (cols * panW + (cols - 1) * GAP_PX)) / 2);
+    const offsetY = Math.round((canvasH - (rows * rowStride - GAP_PX)) / 2);
+
     // Compute fit scale when container or canvas size changes
     const updateFitScale = useCallback(() => {
         const wrap = wrapRef.current;
@@ -132,7 +145,149 @@ export default function SwatchCardModal({
         return `${Math.round(zoom * 100)}%`;
     }
 
+    // ─── Label editing ───────────────────────────────────────
+    const defaultLabel = useCallback((idx: number) => {
+        const id = slots[idx];
+        const paint = id ? paintMap.get(id) : undefined;
+        return { name: paint?.name ?? "", code: paint?.code ?? "" };
+    }, [slots, paintMap]);
+
+    const labelFor = useCallback(
+        (idx: number) => ({ ...defaultLabel(idx), ...cardLabels?.[idx] }),
+        [defaultLabel, cardLabels],
+    );
+
+    const editableCells = slots.map((_, i) => i).filter((i) => !blockedSet.has(i));
+    const cellNumber = (idx: number) => editableCells.indexOf(idx) + 1;
+
+    function selectCell(idx: number) {
+        setShowLabels(true);
+        setSelectedCell(idx);
+        nameInputRef.current?.focus();
+    }
+
+    function editLabel(idx: number, field: "name" | "code", value: string) {
+        const next: CardLabel = { ...cardLabels?.[idx], [field]: value };
+        // Text that matches the paint isn't an override
+        if (value === defaultLabel(idx)[field]) delete next[field];
+        onSetCardLabel(idx, Object.keys(next).length ? next : null);
+    }
+
+    function onLabelKeyDown(e: React.KeyboardEvent) {
+        if (selectedCell === null || e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") {
+            e.preventDefault();
+            const step = e.shiftKey ? -1 : 1;
+            const count = editableCells.length;
+            const at = editableCells.indexOf(selectedCell);
+            selectCell(editableCells[(at + step + count) % count]);
+        } else if (e.key === "Escape") {
+            // Leave the cell, not the whole modal
+            e.stopPropagation();
+            setSelectedCell(null);
+        }
+    }
+
     // ─── Canvas drawing ──────────────────────────────────────
+    // Draw a cell's name + code. Custom text shrinks to fit, since it can be any length.
+    const drawLabel = useCallback((
+        ctx: CanvasRenderingContext2D,
+        x: number,
+        y: number,
+        name: string,
+        code: string,
+        custom: boolean,
+    ) => {
+        if (!name && !code) return;
+
+        const scale = textSize / 100;
+        const boxH = isOutside ? labelH : panH;
+        const pad = isOutside ? 0 : Math.round(panH * 0.08);
+        const maxTextW = panW - 12;
+        const nameFont = (px: number) => `600 ${px}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+        const codeFont = (px: number) => `500 ${px}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        function measure(shrink: number) {
+            const nameSize = Math.max(8, Math.round(boxH * (isOutside ? 0.36 : 0.14) * scale * shrink));
+            const codeSize = code
+                ? Math.max(6, Math.round(boxH * (isOutside ? 0.28 : 0.11) * scale * shrink))
+                : 0;
+
+            // Word-wrap the name
+            ctx.font = nameFont(nameSize);
+            const lines: string[] = [];
+            for (const word of name.split(/\s+/).filter(Boolean)) {
+                const last = lines.length - 1;
+                const joined = last >= 0 ? `${lines[last]} ${word}` : word;
+                if (last >= 0 && ctx.measureText(joined).width <= maxTextW) lines[last] = joined;
+                else lines.push(word);
+            }
+            let widest = Math.max(0, ...lines.map((l) => ctx.measureText(l).width));
+            if (code) {
+                ctx.font = codeFont(codeSize);
+                widest = Math.max(widest, ctx.measureText(code).width);
+            }
+
+            const lineHeight = nameSize * 1.2;
+            const codeLineHeight = codeSize * 1.2;
+            const totalH = lines.length
+                ? lines.length * lineHeight + codeLineHeight * 0.8
+                : codeLineHeight;
+            return { nameSize, codeSize, lines, widest, lineHeight, codeLineHeight, totalH };
+        }
+
+        let fit = measure(1);
+        if (custom) {
+            for (let shrink = 0.95; shrink > 0.2; shrink -= 0.05) {
+                if (fit.widest <= maxTextW && fit.totalH <= boxH - pad * 2) break;
+                fit = measure(shrink);
+            }
+        }
+        const { nameSize, codeSize, lines, lineHeight, codeLineHeight, totalH } = fit;
+
+        let top: number;
+        if (isOutside) {
+            // Centre the block in the label area above or below the cell
+            const labelTop = textPosition === "outside-top" ? y - labelH : y + panH;
+            top = labelTop + labelH / 2 - totalH / 2;
+        } else if (textPosition === "top") {
+            top = y + pad;
+        } else if (textPosition === "bottom") {
+            top = y + panH - pad - totalH;
+        } else {
+            top = y + panH / 2 - totalH / 2;
+        }
+
+        // Only add text shadow when inside the cell
+        if (!isOutside) {
+            ctx.shadowColor = "rgba(255,255,255,0.6)";
+            ctx.shadowBlur = 3;
+        }
+
+        // maxWidth only bites when custom text is still too wide at the smallest size
+        const limit = custom ? maxTextW : undefined;
+        const centerX = x + panW / 2;
+        ctx.font = nameFont(nameSize);
+        ctx.fillStyle = nameColor;
+        lines.forEach((line, i) => {
+            ctx.fillText(line, centerX, top + (i + 0.5) * lineHeight, limit);
+        });
+
+        if (code) {
+            ctx.font = codeFont(codeSize);
+            ctx.fillStyle = codeColor;
+            const codeY = lines.length
+                ? top + (lines.length + 0.5) * lineHeight + codeLineHeight * 0.1
+                : top + codeLineHeight / 2;
+            ctx.fillText(code, centerX, codeY, limit);
+        }
+
+        ctx.shadowBlur = 0;
+    }, [panW, panH, labelH, isOutside, textPosition, textSize, nameColor, codeColor]);
+
     const drawCard = useCallback(() => {
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -145,15 +300,8 @@ export default function SwatchCardModal({
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, canvasW, canvasH);
 
-        const gridW = cols * panW + (cols - 1) * GAP_PX;
-        const gridH = rows * (panH + labelH) + (rows - 1) * GAP_PX;
-        const offsetX = Math.round((canvasW - gridW) / 2);
-        const offsetY = Math.round((canvasH - gridH) / 2);
-
         // Corner radius scaled to canvas pixels (user value is in % of smaller pan dim)
         const r = cornerRadius > 0 ? Math.round(Math.min(panW, panH) * (cornerRadius / 100)) : 0;
-
-        const rowStride = panH + labelH + GAP_PX;
 
         for (let row = 0; row < rows; row++) {
             for (let col = 0; col < cols; col++) {
@@ -208,87 +356,6 @@ export default function SwatchCardModal({
                         ctx.strokeRect(x, y, panW, panH);
                     }
 
-                    if (showLabels) {
-                        ctx.textAlign = "center";
-                        ctx.textBaseline = "middle";
-
-                        const scale = textSize / 100;
-                        const refH = isOutside ? labelH : panH;
-                        const nameFontSize = Math.max(8, Math.round(
-                            (isOutside ? labelH * 0.36 : panH * 0.14) * scale
-                        ));
-                        ctx.font = `600 ${nameFontSize}px 'Plus Jakarta Sans', system-ui, sans-serif`;
-                        ctx.fillStyle = nameColor;
-
-                        // Only add text shadow when inside the cell
-                        if (!isOutside) {
-                            ctx.shadowColor = "rgba(255,255,255,0.6)";
-                            ctx.shadowBlur = 3;
-                        }
-
-                        const centerX = x + panW / 2;
-                        const maxTextW = panW - 12;
-                        const lineHeight = nameFontSize * 1.2;
-
-                        // Word-wrap the paint name
-                        const words = paint.name.split(/\s+/);
-                        const nameLines: string[] = [];
-                        let currentLine = words[0];
-                        for (let w = 1; w < words.length; w++) {
-                            const test = currentLine + " " + words[w];
-                            if (ctx.measureText(test).width <= maxTextW) {
-                                currentLine = test;
-                            } else {
-                                nameLines.push(currentLine);
-                                currentLine = words[w];
-                            }
-                        }
-                        nameLines.push(currentLine);
-
-                        // Total block height: name lines + optional code line
-                        const codeFontSize = paint.code ? Math.max(6, Math.round(
-                            (isOutside ? labelH * 0.28 : panH * 0.11) * scale
-                        )) : 0;
-                        const codeLineHeight = codeFontSize * 1.2;
-                        const totalH = nameLines.length * lineHeight
-                            + (paint.code ? codeLineHeight * 0.8 : 0);
-
-                        let startY: number;
-                        if (isOutside) {
-                            // Draw text in the label area outside the cell
-                            const labelTop = textPosition === "outside-top"
-                                ? y - labelH   // label area is above cell
-                                : y + panH;    // label area is below cell
-                            // Center text block vertically within labelH
-                            startY = labelTop + labelH / 2 - totalH / 2 + lineHeight / 2;
-                        } else {
-                            // Inside cell positioning
-                            const pad = Math.round(panH * 0.08);
-                            if (textPosition === "top") {
-                                startY = y + pad + lineHeight / 2;
-                            } else if (textPosition === "bottom") {
-                                startY = y + panH - pad - totalH + lineHeight / 2;
-                            } else {
-                                startY = y + panH / 2 - totalH / 2 + lineHeight / 2;
-                            }
-                        }
-
-                        for (let li = 0; li < nameLines.length; li++) {
-                            ctx.fillText(nameLines[li], centerX, startY + li * lineHeight);
-                        }
-
-                        if (paint.code) {
-                            ctx.font = `500 ${codeFontSize}px 'Plus Jakarta Sans', system-ui, sans-serif`;
-                            ctx.fillStyle = codeColor;
-                            ctx.fillText(
-                                paint.code,
-                                centerX,
-                                startY + nameLines.length * lineHeight + codeLineHeight * 0.1,
-                            );
-                        }
-
-                        ctx.shadowBlur = 0;
-                    }
                 } else {
                     ctx.fillStyle = "#ffffff";
                     ctx.strokeStyle = borderColor;
@@ -309,9 +376,14 @@ export default function SwatchCardModal({
                     }
                     ctx.setLineDash([]);
                 }
+
+                if (showLabels) {
+                    const { name, code } = labelFor(idx);
+                    drawLabel(ctx, x, y, name, code, !!cardLabels?.[idx]);
+                }
             }
         }
-    }, [canvasW, canvasH, cols, rows, slots, showLabels, cornerRadius, borderColor, nameColor, codeColor, textSize, textPosition, panW, panH, labelH, isOutside, blockedSet, paintMap]);
+    }, [canvasW, canvasH, cols, rows, slots, showLabels, cornerRadius, borderColor, textPosition, panW, panH, labelH, offsetX, offsetY, rowStride, blockedSet, paintMap, cardLabels, labelFor, drawLabel]);
 
     useEffect(() => {
         drawCard();
@@ -591,13 +663,81 @@ export default function SwatchCardModal({
                     </div>
                 </div>
 
+                {/* ── Label editor ── */}
+                <div className={styles.scLabelBar}>
+                    {selectedCell === null ? (
+                        <span className={styles.scLabelHint}>Click a cell to edit its label</span>
+                    ) : (
+                        <>
+                            <span className={styles.scDimKey}>Cell {cellNumber(selectedCell)}</span>
+                            <input
+                                key={`name-${selectedCell}`}
+                                ref={nameInputRef}
+                                className={`${styles.scLabelInput} ${styles.scLabelName}`}
+                                value={labelFor(selectedCell).name}
+                                placeholder="Name"
+                                aria-label="Label name"
+                                title="Enter: next cell, Shift+Enter: previous"
+                                maxLength={80}
+                                autoFocus
+                                onFocus={(e) => e.target.select()}
+                                onChange={(e) => editLabel(selectedCell, "name", e.target.value)}
+                                onKeyDown={onLabelKeyDown}
+                            />
+                            <input
+                                className={`${styles.scLabelInput} ${styles.scLabelCode}`}
+                                value={labelFor(selectedCell).code}
+                                placeholder="Code"
+                                aria-label="Label code"
+                                maxLength={24}
+                                onChange={(e) => editLabel(selectedCell, "code", e.target.value)}
+                                onKeyDown={onLabelKeyDown}
+                            />
+                            <button
+                                className={styles.scPill}
+                                disabled={!cardLabels?.[selectedCell]}
+                                onClick={() => onSetCardLabel(selectedCell, null)}
+                                title="Restore this cell's original label"
+                            >
+                                Reset
+                            </button>
+                        </>
+                    )}
+                    {cardLabels && (
+                        <button
+                            className={`${styles.scPill} ${styles.scLabelResetAll}`}
+                            onClick={onResetCardLabels}
+                            title="Restore every original label"
+                        >
+                            Reset all
+                        </button>
+                    )}
+                </div>
+
                 {/* ── Canvas preview ── */}
                 <div ref={wrapRef} className={styles.swatchCardCanvasWrap}>
-                    <canvas
-                        ref={canvasRef}
-                        className={styles.swatchCardCanvas}
+                    <div
+                        className={styles.scCanvasBox}
                         style={{ width: `${displayW}px`, height: `${displayH}px` }}
-                    />
+                    >
+                        <canvas ref={canvasRef} className={styles.swatchCardCanvas} />
+                        {editableCells.map((idx) => (
+                            <button
+                                key={idx}
+                                className={`${styles.scCell} ${selectedCell === idx ? styles.scCellActive : ""}`}
+                                style={{
+                                    left: (offsetX + (idx % cols) * (panW + GAP_PX)) * effectiveZoom,
+                                    top: (offsetY + Math.floor(idx / cols) * rowStride) * effectiveZoom,
+                                    width: panW * effectiveZoom,
+                                    height: (panH + labelH) * effectiveZoom,
+                                }}
+                                // One tab stop for the grid; Enter in the name field walks the cells
+                                tabIndex={idx === (selectedCell ?? editableCells[0]) ? 0 : -1}
+                                onClick={() => selectCell(idx)}
+                                aria-label={`Edit label for cell ${cellNumber(idx)}${labelFor(idx).name ? `: ${labelFor(idx).name}` : ""}`}
+                            />
+                        ))}
+                    </div>
                 </div>
 
                 {/* ── Export bar ── */}

@@ -1,8 +1,9 @@
 /**
  * Precomputes gallery image sizes and blur placeholders at deploy (runs as `prebuild` and `predev`).
  *
- * For every image in each gallery album (covers included) and every link-album cover, writes
- *   src/generated/gallery-manifest.json → { "<cdn path>": { w, h, blur } }
+ * For every image in each gallery album (covers included), every link-album cover, and every place photo
+ * (places/<slug>/, the Places tab's own area), writes
+ *   src/generated/gallery-manifest.json → { "<cdn path>": { w, h, blur, alpha? } }
  * w/h come from the 400px thumb's WebP header (a 64-byte range request), so ratios are exact;
  * blur is the 30px micro thumb inlined as a data URI. Album pages lay photos out from this file
  * on the server, so nothing waits for images or JS to learn its size.
@@ -45,13 +46,15 @@ const thumb = (path, size) => {
     return `${pull}/${dir}/_thumbs/${base}.${size}.webp`;
 };
 
-// width/height from the first chunk of a WebP file (lossy VP8, lossless VP8L, extended VP8X)
+// width/height from the first chunk of a WebP file (lossy VP8, lossless VP8L, extended VP8X), and
+// alpha: true when the header says the image has transparency (a cut-out). Opaque images leave it out.
 function webpSize(b) {
     if (b.toString("ascii", 0, 4) !== "RIFF" || b.toString("ascii", 8, 12) !== "WEBP") throw new Error("not a WebP file");
     const chunk = b.toString("ascii", 12, 16);
+    const withAlpha = (size, alpha) => (alpha ? { ...size, alpha: true } : size);
     if (chunk === "VP8 ") return { w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
-    if (chunk === "VP8L") { const v = b.readUInt32LE(21); return { w: (v & 0x3fff) + 1, h: ((v >>> 14) & 0x3fff) + 1 }; }
-    if (chunk === "VP8X") return { w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1 };
+    if (chunk === "VP8L") { const v = b.readUInt32LE(21); return withAlpha({ w: (v & 0x3fff) + 1, h: ((v >>> 14) & 0x3fff) + 1 }, ((v >>> 28) & 1) === 1); }
+    if (chunk === "VP8X") return withAlpha({ w: b.readUIntLE(24, 3) + 1, h: b.readUIntLE(27, 3) + 1 }, (b[20] & 0x10) !== 0);
     throw new Error(`unknown WebP chunk ${chunk}`);
 }
 
@@ -73,6 +76,15 @@ for (const folder of await storage("gallery/")) {
         if (!f.IsDirectory && IMAGE_RE.test(f.ObjectName)) paths.push(`gallery/${folder.ObjectName}/${f.ObjectName}`);
     }
 }
+// place photos: their own area on the CDN, not part of the gallery
+try {
+    for (const folder of await storage("places/")) {
+        if (!folder.IsDirectory || folder.ObjectName.startsWith("_")) continue;
+        for (const f of await storage(`places/${folder.ObjectName}/`)) {
+            if (!f.IsDirectory && IMAGE_RE.test(f.ObjectName)) paths.push(`places/${folder.ObjectName}/${f.ObjectName}`);
+        }
+    }
+} catch { /* no place photos yet */ }
 try {
     const meta = await storage("gallery/metadata.json");
     for (const la of meta.linkAlbums ?? []) if (la.coverPath) paths.push(la.coverPath);

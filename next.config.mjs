@@ -19,6 +19,9 @@ const nextConfig = {
             },
         ],
     },
+    experimental: {
+        agentUpgrade: "security",
+    },
 };
 
 const withMDX = createMDX({

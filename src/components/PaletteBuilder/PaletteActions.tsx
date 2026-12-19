@@ -1,7 +1,7 @@
 "use client";
 
 import { PalettePaint } from "@/lib/palette-paints";
-import { PaletteLayout, PanSizeId, generateManifest, validateStock } from "@/lib/palettes";
+import { CardLabel, PaletteLayout, PanSizeId, generateManifest, validateStock } from "@/lib/palettes";
 import styles from "./PaletteBuilder.module.css";
 import { useState } from "react";
 import SwatchCardModal from "./SwatchCardModal";
@@ -13,6 +13,9 @@ interface PaletteActionsProps {
     cols: number;
     rows: number;
     onClearAll: () => void;
+    cardLabels?: (CardLabel | null)[];
+    onSetCardLabel: (index: number, label: CardLabel | null) => void;
+    onResetCardLabels: () => void;
     panSizeOverride?: PanSizeId;
 }
 
@@ -23,6 +26,9 @@ export default function PaletteActions({
     cols,
     rows,
     onClearAll,
+    cardLabels,
+    onSetCardLabel,
+    onResetCardLabels,
     panSizeOverride
 }: PaletteActionsProps) {
     const [copied, setCopied] = useState(false);
@@ -101,6 +107,9 @@ export default function PaletteActions({
                     allPaints={allPaints}
                     cols={cols}
                     rows={rows}
+                    cardLabels={cardLabels}
+                    onSetCardLabel={onSetCardLabel}
+                    onResetCardLabels={onResetCardLabels}
                     onClose={() => setSwatchCardOpen(false)}
                 />
             )}

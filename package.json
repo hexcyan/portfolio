@@ -2,6 +2,9 @@
     "name": "portfolio",
     "version": "0.1.0",
     "private": true,
+    "engines": {
+        "node": "24.x"
+    },
     "scripts": {
         "predev": "node scripts/gallery-manifest.mjs",
         "dev": "next dev",
@@ -16,9 +19,10 @@
     "dependencies": {
         "@mdx-js/loader": "^3.1.0",
         "@mdx-js/react": "^3.1.0",
-        "@next/mdx": "^16.1.6",
+        "@next/mdx": "^16.5.1",
         "gray-matter": "^4.0.3",
-        "next": "^16.1.6",
+        "maplibre-gl": "^6.23.0",
+        "next": "^16.5.1",
         "next-mdx-remote": "^6.0.0",
         "qrcode": "^1.5.4",
         "react": "^19.2.4",
@@ -34,7 +38,7 @@
         "@types/react": "^19.2.14",
         "@types/react-dom": "^19.2.3",
         "eslint": "^10.0.1",
-        "eslint-config-next": "^16.4.3",
+        "eslint-config-next": "^16.5.1",
         "typescript": "^5"
     }
 }

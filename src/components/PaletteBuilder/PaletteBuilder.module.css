@@ -781,11 +781,90 @@
             transparent 0% 50%) 0 0 / 16px 16px;
 }
 
+.scCanvasBox {
+    position: relative;
+    margin: auto;
+}
+
 .swatchCardCanvas {
     border-radius: 4px;
     display: block;
-    margin: auto;
+    width: 100%;
+    height: 100%;
     box-shadow: 0 2px 12px rgba(58, 32, 32, 0.08);
+}
+
+/* Clickable cells over the canvas (screen only, never exported) */
+.scCell {
+    position: absolute;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: text;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    transition: outline-color 0.12s;
+}
+
+.scCell:hover,
+.scCell:focus-visible {
+    outline-color: var(--pb-salmon);
+}
+
+.scCellActive,
+.scCellActive:hover {
+    outline-color: var(--pb-rose);
+}
+
+/* ── Label editor (above canvas) ── */
+.scLabelBar {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 42px;
+    padding: 0.4rem 1rem;
+    border-bottom: 1px solid var(--pb-border-light);
+    flex-shrink: 0;
+}
+
+.scLabelBar .scDimKey {
+    white-space: nowrap;
+}
+
+.scLabelHint {
+    font-size: 0.68rem;
+    color: var(--pb-ink-muted);
+}
+
+.scLabelInput {
+    min-width: 0;
+    padding: 0.3rem 0.5rem;
+    border: 1.5px solid var(--pb-border);
+    border-radius: 6px;
+    font-size: 0.75rem;
+    font-family: var(--pb-font-body);
+    background: var(--pb-surface);
+    color: var(--pb-ink);
+    outline: none;
+    transition: border-color 0.2s;
+}
+
+.scLabelInput:focus {
+    border-color: var(--pb-salmon);
+}
+
+.scLabelName {
+    flex: 1 1 0;
+    max-width: 280px;
+}
+
+.scLabelCode {
+    flex: 0 1 90px;
+    width: 90px;
+}
+
+.scLabelResetAll {
+    margin-left: auto;
 }
 
 /* ── Edit bar (above canvas) ── */
@@ -936,6 +1015,11 @@
 .scPill:hover {
     border-color: var(--pb-salmon);
     color: var(--pb-ink-soft);
+}
+
+.scPill:disabled {
+    opacity: 0.45;
+    pointer-events: none;
 }
 
 .scPillActive {
@@ -1353,6 +1437,22 @@
     .scExportBar {
         padding: 0.5rem 0.75rem;
         gap: 0.4rem;
+    }
+
+    .scLabelBar {
+        min-height: 50px;
+        padding: 0.4rem 0.75rem;
+        gap: 0.4rem;
+    }
+
+    /* 16px stops iOS zooming the page on focus */
+    .scLabelInput {
+        height: 36px;
+        font-size: 16px;
+    }
+
+    .scLabelCode {
+        flex-basis: 64px;
     }
 
     /* Swatch card — larger touch targets */
