@@ -6,6 +6,8 @@ export interface GalleryImageInfo {
     h: number;
     /** 30px micro thumb as a data URI */
     blur: string;
+    /** The image has transparency (a cut-out). Don't leave the blur under it: it would show through. */
+    alpha?: boolean;
 }
 
 const entries = manifest as Record<string, GalleryImageInfo>;

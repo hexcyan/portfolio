@@ -35,10 +35,10 @@
     gap: var(--space-4);
 }
 
-/* extra rows (album description + tags) */
+/* extra rows (album description + tags). The row sets no font size of its own:
+   TagPill sizes are in em, so a smaller row would shrink the pills below --fs-xs. */
 .info {
     flex-wrap: wrap;
-    font-size: var(--fs-xs);
 }
 
 .label {
@@ -174,6 +174,7 @@
 
 /* ── Info row pieces ── */
 .infoText {
+    font-size: var(--fs-xs);
     opacity: 0.7;
     white-space: nowrap;
     overflow: hidden;

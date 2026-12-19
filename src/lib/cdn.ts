@@ -132,6 +132,7 @@ export function getCDNConfig() {
 
 export const THUMB_SIZES = [
     { suffix: "blog_thumb", width: 600, quality: 75 },
+    { suffix: "places_thumb", width: 800, quality: 78 },
     { suffix: "thumb", width: 400, quality: 75 },
     { suffix: "micro", width: 30, quality: 50 },
 ] as const;

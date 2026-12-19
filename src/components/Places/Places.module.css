@@ -1,0 +1,655 @@
+/* ═══════════════════════════════════════════════════════
+   Places: one view. The list on the left, the map in the
+   middle, and the open place in a panel on the right; the
+   list and the map stay put while places open and close.
+   Colours come from the theme roles only; the map canvas is
+   coloured in map-style.ts from the same roles.
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Tab: a fill tab. The list and the open place scroll on their own; the map stays put. ── */
+.explorer {
+    container-type: inline-size;
+}
+
+/* Three columns. The last one is the open place: zero wide until a place opens, then the map gives up the room. */
+.split {
+    --list-w: 300px;
+    --detail-w: 400px;
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-areas: "list map detail";
+    grid-template-columns: var(--list-w) minmax(0, 1fr) 0px;
+    grid-template-rows: minmax(0, 1fr);
+    transition: grid-template-columns 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.splitOpen {
+    grid-template-columns: var(--list-w) minmax(0, 1fr) var(--detail-w);
+}
+
+.list {
+    grid-area: list;
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--cyan-border);
+}
+
+/* one group per category; its heading stays at the top of the list while its cards scroll under it */
+.group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    padding: 0 var(--space-12) var(--space-12);
+}
+
+.groupHead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    margin: 0 calc(var(--space-12) * -1);
+    padding: var(--space-4) var(--space-12);
+    background: var(--toolbar-bg);
+    border-bottom: 1px solid var(--toolbar-border);
+    color: var(--toolbar-text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    font-weight: 650;
+    line-height: 1.5;
+    letter-spacing: 0;
+}
+
+.groupCount {
+    margin-left: auto;
+    font-weight: 400;
+    opacity: 0.5;
+}
+
+/* a category's colour as a small pin diamond: on its heading, its filter button and the open place */
+.swatch {
+    --pin-color: var(--cyan);
+    flex-shrink: 0;
+    display: inline-block;
+    width: var(--space-8);
+    height: var(--space-8);
+    margin: 0 var(--space-6) 0 var(--space-2);
+    transform: rotate(45deg);
+    background: color-mix(in srgb, var(--pin-color) var(--tag-mix-amount, 100%), black);
+}
+
+.groupHead .swatch {
+    margin: 0 var(--space-2);
+}
+
+.listNote {
+    display: block;
+    padding: var(--space-12) var(--space-16);
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    color: var(--text-muted);
+}
+
+.splitMap {
+    grid-area: map;
+    min-height: 0;
+}
+
+/* ── The open place: a header (name, details, tags) over its own scroller ── */
+.detail {
+    grid-area: detail;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.splitOpen .detail {
+    border-left: 1px solid var(--cyan-border);
+}
+
+/* as wide as the column will be, so the text does not re-wrap while the column slides open */
+.detailInner {
+    width: var(--detail-w);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.detailHead {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-6);
+    padding: var(--space-12) var(--space-16);
+    border-bottom: 1px solid var(--cyan-border);
+}
+
+.detailTitle {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-12);
+}
+
+.detailName {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: var(--fs-h4);
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: 0;
+    color: var(--text-color);
+}
+
+.detailClose {
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    width: calc(var(--control-h) + var(--space-4));
+    height: calc(var(--control-h) + var(--space-4));
+    border: 1px solid var(--cyan);
+    color: var(--text-color);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    line-height: 1;
+    transition: background 0.15s ease;
+}
+
+.detailClose:hover {
+    background: var(--cyan-subtle);
+}
+
+.detailFacts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-12);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--text-muted);
+}
+
+.detailCategory {
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-color);
+}
+
+/* TagPill sizes are in em: give them the root size to scale from */
+.detailTags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    font-size: 1rem;
+}
+
+.detailBody {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
+/* wide window: more room for both side columns */
+@container (min-width: 1250px) {
+    .split {
+        --list-w: 360px;
+        --detail-w: 460px;
+    }
+}
+
+/* no room for three columns: the open place goes under the map, and the list stays on the left */
+@container (max-width: 999px) {
+    .split {
+        grid-template-areas:
+            "list map"
+            "list detail";
+        grid-template-columns: var(--list-w) minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr) 0px;
+    }
+
+    .splitOpen {
+        grid-template-columns: var(--list-w) minmax(0, 1fr);
+        grid-template-rows: minmax(140px, 36%) minmax(0, 1fr);
+    }
+
+    .splitOpen .detail {
+        border-left: none;
+        border-top: 1px solid var(--cyan-border);
+    }
+
+    .detailInner {
+        width: 100%;
+    }
+}
+
+/* phone: the map on top; under it the list, or the open place in the list's spot */
+@container (max-width: 640px) {
+    .split,
+    .splitOpen {
+        grid-template-areas:
+            "map"
+            "panel";
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(180px, 38%) minmax(0, 1fr);
+    }
+
+    .list,
+    .detail {
+        grid-area: panel;
+    }
+
+    .list {
+        border-right: none;
+        border-top: 1px solid var(--cyan-border);
+    }
+
+    .splitOpen .list,
+    .split:not(.splitOpen) .detail {
+        display: none;
+    }
+}
+
+.empty {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-8);
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    color: var(--text-muted);
+}
+
+.empty a {
+    color: var(--cyan);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+/* ── Place card (one row of the list) ── */
+.card {
+    flex-shrink: 0;
+    display: flex;
+    gap: var(--space-10);
+    padding: var(--space-8);
+    background: var(--card-bg);
+    border: 1px solid var(--cyan-border);
+    border-radius: 3px;
+    color: var(--text-color);
+    transition: border-color 0.15s ease;
+}
+
+.card:hover,
+.card:focus-visible {
+    border-color: var(--cyan);
+}
+
+/* the place open in the panel on the right */
+.cardOpen {
+    border-color: var(--cyan);
+    background: var(--cyan-subtle);
+}
+
+.cardThumb {
+    position: relative;
+    flex: 0 0 64px;
+    height: 64px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--statusbar-bg);
+}
+
+.cardThumb img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cardThumb .cardThumbBlur {
+    filter: blur(8px);
+    transform: scale(1.1);
+}
+
+.cardThumbEmpty {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    opacity: 0.35;
+}
+
+.cardText {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.cardHead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-8);
+}
+
+.cardName {
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    font-weight: 650;
+    line-height: 1.35;
+}
+
+.cardWhere {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-8);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    color: var(--text-muted);
+}
+
+/* TagPill sizes are in em: give them the root size to scale from */
+.cardTags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4);
+    font-size: 1rem;
+}
+
+.cardSummary {
+    font-family: "RedHatText", sans-serif;
+    font-size: var(--fs-md);
+    line-height: 1.45;
+    color: var(--text-secondary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+/* ── Rating ── */
+.rating {
+    flex-shrink: 0;
+    font-size: var(--fs-xs);
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+    color: var(--cyan);
+}
+
+.ratingRest {
+    opacity: 0.25;
+}
+
+/* ── Map ── */
+.map {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--box-bg);
+}
+
+/* MapLibre's stylesheet makes its container position: relative, so the size is set outright */
+.mapCanvas {
+    width: 100%;
+    height: 100%;
+}
+
+/* the admin places a pin by clicking */
+.mapPicking :global(.maplibregl-canvas-container.maplibregl-interactive) {
+    cursor: crosshair;
+}
+
+.mapNote {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    color: var(--text-muted);
+    pointer-events: none;
+}
+
+.mapControls {
+    position: absolute;
+    top: var(--space-8);
+    right: var(--space-8);
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.mapControls button {
+    width: calc(var(--control-h) + var(--space-8));
+    height: calc(var(--control-h) + var(--space-8));
+    border: 1px solid var(--cyan);
+    background: var(--toolbar-bg);
+    color: var(--toolbar-text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+    line-height: 1;
+    cursor: pointer;
+}
+
+.mapControls button:hover {
+    filter: brightness(120%);
+}
+
+.mapControls button:active {
+    filter: brightness(90%);
+}
+
+.mapCredit {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+    max-width: 100%;
+    padding: var(--space-2) var(--space-6);
+    background: color-mix(in srgb, var(--toolbar-bg) 85%, transparent);
+    color: var(--toolbar-text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+    text-align: right;
+}
+
+.mapCredit a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* ── Pins ── */
+/* MapLibre moves the button with its own inline transform, so the diamond is the child. */
+.pin {
+    --pin-color: var(--cyan);
+    display: grid;
+    place-items: center;
+    width: calc(var(--control-h) + var(--space-8));
+    height: calc(var(--control-h) + var(--space-8));
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+
+.pinDot {
+    width: var(--space-12);
+    height: var(--space-12);
+    transform: rotate(45deg);
+    /* same theme-aware darkening as a coloured TagPill */
+    background: color-mix(in srgb, var(--pin-color) var(--tag-mix-amount, 100%), black);
+    border: 1px solid var(--text-color);
+    box-shadow: 0 0 0 1px var(--box-bg);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pin:hover .pinDot,
+.pin:focus-visible .pinDot,
+.pinActive .pinDot {
+    transform: rotate(45deg) scale(1.4);
+    box-shadow: 0 0 0 3px var(--cyan-glow);
+}
+
+.pinLabel {
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    transform: translateX(-50%);
+    padding: var(--space-2) var(--space-6);
+    background: var(--toolbar-bg);
+    border: 1px solid var(--cyan);
+    color: var(--toolbar-text);
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.pin:hover .pinLabel,
+.pin:focus-visible .pinLabel,
+.pinActive .pinLabel {
+    opacity: 1;
+}
+
+.pin:hover,
+.pin:focus-visible {
+    z-index: 3;
+}
+
+.pinActive {
+    z-index: 2;
+}
+
+/* ── The open place's body: review, links, photos ── */
+.place {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-16);
+    padding: var(--space-16) var(--space-16) var(--space-24);
+}
+
+.placeLinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-12);
+    font-family: var(--font-mono);
+    font-size: var(--fs-md);
+}
+
+.placeLinks a,
+.review a {
+    color: var(--cyan);
+    text-decoration: underline;
+    text-decoration-color: var(--cyan-border);
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+    transition: text-decoration-color 0.2s;
+}
+
+.placeLinks a:hover,
+.review a:hover {
+    text-decoration-color: var(--cyan);
+}
+
+/* ── Photos ── */
+/* A photo is as wide as the space it is given, in its own shape, with its caption under it. */
+.figure {
+    min-width: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+}
+
+.figureImage {
+    width: 100%;
+}
+
+.figureImage > * {
+    height: 100%;
+}
+
+.figureCaption {
+    font-family: var(--font-mono);
+    font-size: var(--fs-xs);
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+
+/* an image from somewhere else, given by its full address */
+.figurePlain {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+/* photos the review does not place: two columns under it; a single one gets the full width */
+.photoGrid {
+    columns: 2;
+    column-gap: var(--space-8);
+}
+
+.photoGrid .figure {
+    break-inside: avoid;
+    margin-bottom: var(--space-10);
+}
+
+.photoGridOne {
+    columns: 1;
+}
+
+/* the review reads like a blog post, scaled to the panel: same faces, headings a step smaller */
+.review {
+    color: var(--text-color);
+    font-family: "RedHatDisplay", sans-serif;
+    line-height: 1.75;
+}
+
+.review p,
+.review li,
+.review > div {
+    font-family: "RedHatText", sans-serif;
+    font-size: 1rem;
+    letter-spacing: 0.01em;
+}
+
+/* a line of the review that holds photos (or an embed): what is on it shares the line, side by side */
+.review > div {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-8);
+    margin-bottom: 1.25rem;
+}
+
+.review > div > * {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.review h2 {
+    font-size: var(--fs-h3);
+    margin-top: 2rem;
+}
+
+.review h3 {
+    font-size: var(--fs-h4);
+}
+
+.review > :first-child {
+    margin-top: 0;
+}
+
+.review > :last-child {
+    margin-bottom: 0;
+}
