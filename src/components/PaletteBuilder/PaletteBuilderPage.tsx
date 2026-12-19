@@ -6,11 +6,14 @@ import {
     PaletteState,
     PaletteLayout,
     CuratedPalette,
+    CardLabel,
     PanSizeId,
     panSizes,
     getDefaultState,
     savePaletteState,
     loadPaletteState,
+    withCardLabel,
+    swapCardLabels,
 } from "@/lib/palettes";
 import PaintPicker from "./PaintPicker";
 import PaletteGrid from "./PaletteGrid";
@@ -52,8 +55,10 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
     const dropPaint = useCallback((index: number, paintId: string) => {
         setState((s) => {
             const slots = [...s.slots];
+            // A label describes what was in the slot, so a different paint drops it
+            if (slots[index] === paintId) return s;
             slots[index] = paintId;
-            return { ...s, slots };
+            return { ...s, slots, cardLabels: withCardLabel(s.cardLabels, slots.length, index, null) };
         });
     }, []);
 
@@ -61,7 +66,7 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
         setState((s) => {
             const slots = [...s.slots];
             [slots[from], slots[to]] = [slots[to], slots[from]];
-            return { ...s, slots };
+            return { ...s, slots, cardLabels: swapCardLabels(s.cardLabels, from, to) };
         });
     }, []);
 
@@ -69,7 +74,7 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
         setState((s) => {
             const slots = [...s.slots];
             slots[index] = null;
-            return { ...s, slots };
+            return { ...s, slots, cardLabels: withCardLabel(s.cardLabels, slots.length, index, null) };
         });
     }, []);
 
@@ -78,26 +83,41 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
             const blocked = new Set(
                 layouts.find((l) => l.id === s.layoutId)?.blockedSlots ?? []
             );
-            const idx = s.slots.findIndex((slot, i) => slot === null && !blocked.has(i));
+            const isFree = (slot: string | null, i: number) => slot === null && !blocked.has(i);
+            // Fill unlabelled slots first so hand-labelled blanks survive
+            let idx = s.slots.findIndex((slot, i) => isFree(slot, i) && !s.cardLabels?.[i]);
+            if (idx === -1) idx = s.slots.findIndex(isFree);
             if (idx === -1) return s;
             const slots = [...s.slots];
             slots[idx] = paintId;
-            return { ...s, slots };
+            return { ...s, slots, cardLabels: withCardLabel(s.cardLabels, slots.length, idx, null) };
         });
     }, [layouts]);
 
     const clearAll = useCallback(() => {
-        setState((s) => ({ ...s, slots: s.slots.map(() => null) }));
+        setState((s) => ({ ...s, slots: s.slots.map(() => null), cardLabels: undefined }));
+    }, []);
+
+    const setCardLabel = useCallback((index: number, label: CardLabel | null) => {
+        setState((s) => ({
+            ...s,
+            cardLabels: withCardLabel(s.cardLabels, s.slots.length, index, label),
+        }));
+    }, []);
+
+    const resetCardLabels = useCallback(() => {
+        setState((s) => ({ ...s, cardLabels: undefined }));
     }, []);
 
     // ─── Undo history (dimension changes only) ────────────────
-    type SlotSnapshot = { slots: (string | null)[]; customCols: number; customRows: number };
+    type SlotSnapshot = { slots: (string | null)[]; cardLabels?: (CardLabel | null)[]; customCols: number; customRows: number };
     const undoStack = useRef<SlotSnapshot[]>([]);
     const [canUndo, setCanUndo] = useState(false);
 
     function pushUndo(s: PaletteState) {
         undoStack.current.push({
             slots: [...s.slots],
+            cardLabels: s.cardLabels,
             customCols: s.customCols ?? 4,
             customRows: s.customRows ?? 4,
         });
@@ -114,6 +134,7 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
             customCols: snap.customCols,
             customRows: snap.customRows,
             slots: snap.slots,
+            cardLabels: snap.cardLabels,
         }));
     }, []);
 
@@ -128,6 +149,7 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
             ...s,
             layoutId,
             slots: Array(count).fill(null),
+            cardLabels: undefined,
             showBackground: !!newLayout.backgroundImage,
         }));
         // Clear undo when switching layouts
@@ -142,6 +164,7 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
             ...s,
             layoutId: template.layoutId,
             slots: [...template.paints],
+            cardLabels: undefined,
             showBackground: !!tLayout.backgroundImage,
         }));
     }
@@ -164,11 +187,13 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
 
             // Reshape: preserve paints that fit within the new grid bounds
             const newSlots: (string | null)[] = Array(newCols * newRows).fill(null);
+            const newLabels: (CardLabel | null)[] = Array(newCols * newRows).fill(null);
             const minCols = Math.min(oldCols, newCols);
             const minRows = Math.min(oldRows, newRows);
             for (let r = 0; r < minRows; r++) {
                 for (let c = 0; c < minCols; c++) {
                     newSlots[r * newCols + c] = s.slots[r * oldCols + c];
+                    newLabels[r * newCols + c] = s.cardLabels?.[r * oldCols + c] ?? null;
                 }
             }
 
@@ -176,6 +201,7 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
                 ...s,
                 [key]: v,
                 slots: newSlots,
+                cardLabels: newLabels.some(Boolean) ? newLabels : undefined,
             };
         });
     }
@@ -229,10 +255,13 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
             const slots = [...s.slots];
             // If a paint is selected from the picker, place it in this slot
             if (selectedPaint) {
+                const changed = slots[index] !== selectedPaint;
                 slots[index] = selectedPaint;
                 // Clear selection after state update
                 setTimeout(clearSelection, 0);
-                return { ...s, slots };
+                return changed
+                    ? { ...s, slots, cardLabels: withCardLabel(s.cardLabels, slots.length, index, null) }
+                    : s;
             }
             // If a slot is selected, swap or deselect
             if (selectedSlot !== null) {
@@ -244,7 +273,7 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
                 // Swap
                 [slots[selectedSlot], slots[index]] = [slots[index], slots[selectedSlot]];
                 setTimeout(clearSelection, 0);
-                return { ...s, slots };
+                return { ...s, slots, cardLabels: swapCardLabels(s.cardLabels, selectedSlot, index) };
             }
             // Nothing selected — select this slot if it has paint
             if (slots[index] !== null) {
@@ -404,6 +433,9 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
                             cols={cols}
                             rows={rows}
                             onClearAll={clearAll}
+                            cardLabels={state.cardLabels}
+                            onSetCardLabel={setCardLabel}
+                            onResetCardLabels={resetCardLabels}
                         />
                     </div>
                 )}
@@ -485,6 +517,9 @@ export default function PaletteBuilderPage({ allPaints, layouts, curatedPalettes
                     cols={cols}
                     rows={rows}
                     onClearAll={clearAll}
+                    cardLabels={state.cardLabels}
+                    onSetCardLabel={setCardLabel}
+                    onResetCardLabels={resetCardLabels}
                 />
             </div>
 

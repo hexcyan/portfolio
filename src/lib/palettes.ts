@@ -57,9 +57,17 @@ export interface CuratedPalette {
     paints: (string | null)[];
 }
 
+/** Swatch card text overrides. A missing field uses the paint's own text, "" prints nothing. */
+export interface CardLabel {
+    name?: string;
+    code?: string;
+}
+
 export interface PaletteState {
     layoutId: string;
     slots: (string | null)[];
+    /** Parallel to `slots`; absent until a label is customised */
+    cardLabels?: (CardLabel | null)[];
     showBackground: boolean;
     minimized: boolean;
     position: { x: number; y: number };
@@ -186,6 +194,9 @@ export function loadPaletteState(layouts?: PaletteLayout[]): PaletteState | null
                 ? (state.customCols ?? 4) * (state.customRows ?? 4)
                 : layout.cols * layout.rows;
         if (state.slots.length !== expectedSlots) return null;
+        if (!Array.isArray(state.cardLabels) || state.cardLabels.length !== expectedSlots) {
+            delete state.cardLabels;
+        }
         return state;
     } catch {
         return null;
@@ -231,6 +242,30 @@ export function validateStock(
 }
 
 // ─── Helpers ────────────────────────────────────────────────
+
+/** Copy of `labels` with one slot's label set, or removed with null */
+export function withCardLabel(
+    labels: (CardLabel | null)[] | undefined,
+    slotCount: number,
+    index: number,
+    label: CardLabel | null,
+): (CardLabel | null)[] | undefined {
+    const next = labels ? [...labels] : Array<CardLabel | null>(slotCount).fill(null);
+    next[index] = label;
+    return next.some(Boolean) ? next : undefined;
+}
+
+/** Copy of `labels` with two slots' labels exchanged */
+export function swapCardLabels(
+    labels: (CardLabel | null)[] | undefined,
+    a: number,
+    b: number,
+): (CardLabel | null)[] | undefined {
+    if (!labels) return undefined;
+    const next = [...labels];
+    [next[a], next[b]] = [next[b], next[a]];
+    return next;
+}
 
 export function getLayout(id: string): PaletteLayout | undefined {
     return paletteLayouts.find((l) => l.id === id);
